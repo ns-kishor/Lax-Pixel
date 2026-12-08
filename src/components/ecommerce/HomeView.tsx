@@ -97,7 +97,7 @@ function ProductCard({
         {!imgError ? (
           <Image
             src={safeImgSrc(product.image)}
-            alt={product.name}
+            alt={product.imageAlt || `${product.name}${product.category?.name ? ` - ${product.category.name}` : ''}`}
             fill
             className="object-cover transition-transform duration-500 group-hover:scale-105"
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"

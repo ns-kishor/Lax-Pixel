@@ -120,13 +120,20 @@ export function Header() {
           </button>
 
           {/* Desktop Nav */}
-          <nav className="hidden lg:flex items-center gap-8">
-            {navLinks.map(l => (
-              <button key={l.view} onClick={() => setView(l.view)}
-                className={`text-xs tracking-[0.2em] uppercase transition-colors duration-200 ${view === l.view ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
-                {l.label}
-              </button>
-            ))}
+          <nav className="hidden lg:flex items-center gap-8" aria-label="Primary Navigation">
+            {navLinks.map(l => {
+              const href = l.view === 'home' ? '/' : `/${l.view}`;
+              return (
+                <a
+                  key={l.view}
+                  href={href}
+                  onClick={(e) => { e.preventDefault(); setView(l.view); }}
+                  className={`text-xs tracking-[0.2em] uppercase transition-colors duration-200 ${view === l.view ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  {l.label}
+                </a>
+              );
+            })}
             {user?.role === 'SELLER' && (
               <button onClick={() => setView('seller-dashboard')}
                 className={`text-xs tracking-[0.2em] uppercase transition-colors duration-200 flex items-center gap-1.5 ${view === 'seller-dashboard' || view === 'seller-products' || view === 'seller-orders' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>

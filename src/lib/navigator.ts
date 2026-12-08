@@ -29,7 +29,7 @@ export function buildUrl(view: View, params?: Record<string, string>): string {
       }
       return `/store/${params?.id || ''}`;
     case 'product':
-      return `/product/${params?.id || ''}`;
+      return `/product/${params?.slug || params?.id || ''}`;
     case 'cart':
       return '/cart';
     case 'checkout':
@@ -91,6 +91,14 @@ export function parseUrl(pathname: string, search: string): ParsedRoute {
   if (orderMatch) {
     result.view = 'order-detail';
     result.params.id = orderMatch[1];
+    return result;
+  }
+
+  // /category/[slug]
+  const categoryMatch = decodedPath.match(/^\/category\/([^/]+)$/);
+  if (categoryMatch) {
+    result.view = 'shop';
+    result.params.category = categoryMatch[1];
     return result;
   }
 

@@ -27,8 +27,15 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://laxpixel.com'),
-  title: "Lax Pixel — Luxury Redefined",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL && !process.env.NEXT_PUBLIC_APP_URL.includes('localhost')
+      ? process.env.NEXT_PUBLIC_APP_URL
+      : 'https://lax-pixel.live'
+  ),
+  title: {
+    default: "Lax Pixel — Luxury Redefined",
+    template: "%s",
+  },
   description: "Exclusive curated luxury ecommerce. Timeless elegance, authentic collections, and seamless shopping experience across Bangladesh.",
   icons: {
     icon: [
@@ -41,7 +48,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Lax Pixel — Luxury Redefined",
     description: "Exclusive curated luxury ecommerce. Timeless elegance, authentic collections, and seamless shopping experience across Bangladesh.",
-    url: "https://laxpixel.com",
+    url: "https://lax-pixel.live",
     siteName: "Lax Pixel",
     images: [
       {

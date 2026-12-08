@@ -2,6 +2,7 @@ import { db } from '@/lib/db';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminToken } from '@/lib/admin-auth';
 import { getAuthenticatedUser } from '@/lib/user-auth';
+import { generateProductSeo, slugifyText } from '@/lib/seo/engine';
 
 export async function GET(req: NextRequest) {
   try {
@@ -189,14 +190,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Generate safe and guaranteed-unique slug
-    let baseSlug = (slug ? String(slug) : trimmedName)
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-
-    if (!baseSlug) {
-      baseSlug = 'product';
-    }
+    let baseSlug = slugifyText(slug ? String(slug) : trimmedName);
 
     let finalSlug = baseSlug;
     const existing = await db.product.findUnique({ where: { slug: finalSlug } });
@@ -207,6 +201,9 @@ export async function POST(req: NextRequest) {
     // Clean image URLs (remove newlines, whitespace)
     const cleanImg = image ? String(image).replace(/[\r\n\t]+/g, '').trim() : '/products/hero.png';
     const cleanImgs = images ? String(images).replace(/[\r\n\t]+/g, '').trim() : cleanImg;
+
+    // Fetch category for SEO generation
+    const catRecord = await db.category.findUnique({ where: { id: categoryId }, select: { name: true, slug: true } });
 
     // Handle specifications (optional)
     const specsData = Array.isArray(body.specs)
@@ -222,10 +219,28 @@ export async function POST(req: NextRequest) {
     const cleanSubcategory = subcategory ? String(subcategory).trim() : null;
     const finalTags = [String(tags || ''), cleanSubcategory || ''].filter(Boolean).join(', ');
 
+    const generatedSeo = generateProductSeo({
+      id: 'new',
+      name: trimmedName,
+      slug: finalSlug,
+      description: String(description || ''),
+      price: parsedPrice,
+      comparePrice: parsedComparePrice,
+      image: cleanImg || '/products/hero.png',
+      subcategory: cleanSubcategory,
+      colors: String(colors || ''),
+      sizes: String(sizes || ''),
+      category: catRecord,
+      seoTitle: body.seoTitle ? String(body.seoTitle) : undefined,
+      seoDescription: body.seoDescription ? String(body.seoDescription) : undefined,
+      imageAlt: body.imageAlt ? String(body.imageAlt) : undefined,
+      seoManualOverride: Boolean(body.seoManualOverride),
+    });
+
     const product = await db.product.create({
       data: {
         name: trimmedName,
-        slug: finalSlug,
+        slug: generatedSeo.slug,
         description: String(description || ''),
         price: parsedPrice,
         comparePrice: parsedComparePrice !== null && !isNaN(parsedComparePrice) ? parsedComparePrice : null,
@@ -242,6 +257,13 @@ export async function POST(req: NextRequest) {
         sizes: String(sizes || ''),
         aiGenerated: false,
         aiTags: '',
+        seoTitle: generatedSeo.seoTitle,
+        seoDescription: generatedSeo.seoDescription,
+        canonicalUrl: generatedSeo.canonicalUrl,
+        imageAlt: generatedSeo.imageAlt,
+        seoManualOverride: Boolean(body.seoManualOverride),
+        seoStatus: generatedSeo.seoStatus,
+        seoUpdatedAt: generatedSeo.seoUpdatedAt,
         specs: specsData.length > 0 ? { create: specsData } : undefined,
       },
       include: {
@@ -345,10 +367,67 @@ export async function PUT(req: NextRequest) {
       }
     }
 
+    // Handle explicit slug change & 301 redirect creation (never silently change slug on name edit)
+    let nextSlug = existingProduct.slug;
+    let slugChanged = false;
+    if (body.slug !== undefined && String(body.slug).trim()) {
+      const requestedSlug = slugifyText(String(body.slug));
+      if (requestedSlug && requestedSlug !== existingProduct.slug) {
+        const collision = await db.product.findFirst({ where: { slug: requestedSlug, NOT: { id } } });
+        if (collision) {
+          return NextResponse.json({ error: 'Another product already uses this URL slug.' }, { status: 409 });
+        }
+        nextSlug = requestedSlug;
+        updateData.slug = requestedSlug;
+        slugChanged = true;
+      }
+    }
+
+    // Recompute SEO metadata automatically while respecting manual overrides
+    const effectiveManualOverride = body.seoManualOverride !== undefined
+      ? Boolean(body.seoManualOverride)
+      : existingProduct.seoManualOverride;
+    const effectiveCatId = String(updateData.categoryId || existingProduct.categoryId);
+    const catRecord = await db.category.findUnique({ where: { id: effectiveCatId }, select: { name: true, slug: true } });
+
+    const seoResult = generateProductSeo({
+      id,
+      name: String(updateData.name ?? existingProduct.name),
+      slug: nextSlug,
+      description: String(updateData.description ?? existingProduct.description),
+      price: Number(updateData.price ?? existingProduct.price),
+      comparePrice: updateData.comparePrice !== undefined ? (updateData.comparePrice as number | null) : existingProduct.comparePrice,
+      image: String(updateData.image ?? existingProduct.image),
+      subcategory: updateData.subcategory !== undefined ? (updateData.subcategory as string | null) : existingProduct.subcategory,
+      colors: String(updateData.colors ?? existingProduct.colors),
+      sizes: String(updateData.sizes ?? existingProduct.sizes),
+      category: catRecord,
+      seoTitle: body.seoTitle !== undefined ? String(body.seoTitle) : existingProduct.seoTitle,
+      seoDescription: body.seoDescription !== undefined ? String(body.seoDescription) : existingProduct.seoDescription,
+      imageAlt: body.imageAlt !== undefined ? String(body.imageAlt) : existingProduct.imageAlt,
+      seoManualOverride: effectiveManualOverride,
+    });
+
+    updateData.seoTitle = seoResult.seoTitle;
+    updateData.seoDescription = seoResult.seoDescription;
+    updateData.canonicalUrl = seoResult.canonicalUrl;
+    updateData.imageAlt = seoResult.imageAlt;
+    updateData.seoManualOverride = effectiveManualOverride;
+    updateData.seoStatus = seoResult.seoStatus;
+    updateData.seoUpdatedAt = seoResult.seoUpdatedAt;
+
     // Specs replacement if provided
     const hasSpecs = Array.isArray(body.specs);
 
     const updated = await db.$transaction(async (tx) => {
+      if (slugChanged) {
+        await tx.seoRedirect.upsert({
+          where: { sourcePath: `/product/${existingProduct.slug}` },
+          update: { destinationPath: `/product/${nextSlug}`, statusCode: 301 },
+          create: { sourcePath: `/product/${existingProduct.slug}`, destinationPath: `/product/${nextSlug}`, statusCode: 301 },
+        });
+      }
+
       if (hasSpecs) {
         await tx.productSpec.deleteMany({ where: { productId: id } });
         const specsData = body.specs

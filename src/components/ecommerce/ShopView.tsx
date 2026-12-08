@@ -290,7 +290,7 @@ export function ShopView() {
                 <div className="relative img-zoom rounded-2xl overflow-hidden bg-secondary aspect-square border border-border/40 shadow-xs group-hover:shadow-md group-hover:border-foreground/30 transition-all duration-300">
                   <Image
                     src={safeImgSrc(product.image)}
-                    alt={product.name}
+                    alt={product.imageAlt || `${product.name}${product.category?.name ? ` - ${product.category.name}` : ''}`}
                     fill
                     className="object-cover transition-transform duration-500 group-hover:scale-105"
                     sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"

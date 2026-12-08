@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { verifyAdmin, sessions } from '../auth/route';
+import { generateCategorySeo } from '@/lib/seo/engine';
 
 void sessions;
 
@@ -70,6 +71,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'A category with this name already exists.' }, { status: 409 });
     }
 
+    const catSeo = generateCategorySeo({ name, slug, description: description || null });
+
     const category = await db.category.create({
       data: {
         name,
@@ -77,6 +80,9 @@ export async function POST(req: NextRequest) {
         description: description || null,
         icon: icon || image || null,
         image: image || icon || null,
+        seoTitle: catSeo.title,
+        seoDescription: catSeo.description,
+        seoIntro: catSeo.intro,
       },
       include: {
         _count: { select: { products: true } },

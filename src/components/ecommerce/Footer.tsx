@@ -95,13 +95,14 @@ export function Footer() {
             <h4 className="text-[10px] tracking-[0.2em] uppercase font-medium mb-4">Shop</h4>
             <div className="space-y-2.5">
               {shopLinks.map(l => (
-                <button
+                <a
                   key={l.label}
-                  onClick={() => setView('shop', { sort: l.sort })}
+                  href={`/shop?sort=${l.sort}`}
+                  onClick={(e) => { e.preventDefault(); setView('shop', { sort: l.sort }); }}
                   className="block text-xs text-muted-foreground hover:text-foreground transition-colors"
                 >
                   {l.label}
-                </button>
+                </a>
               ))}
             </div>
           </div>
@@ -110,15 +111,25 @@ export function Footer() {
           <div>
             <h4 className="text-[10px] tracking-[0.2em] uppercase font-medium mb-4">Support</h4>
             <div className="space-y-2.5">
-              {supportLinks.map(l => (
-                <button
-                  key={l.label}
-                  onClick={l.action}
-                  className="block text-xs text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {l.label}
-                </button>
-              ))}
+              {supportLinks.map(l => {
+                const hrefMap: Record<string, string> = {
+                  'Get Support': '/support',
+                  'Track Order': '/tracking',
+                  'Contact': '/page/contact',
+                  'FAQ': '/page/faq',
+                  'Returns': '/page/returns',
+                };
+                return (
+                  <a
+                    key={l.label}
+                    href={hrefMap[l.label] || '/support'}
+                    onClick={(e) => { e.preventDefault(); l.action(); }}
+                    className="block text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {l.label}
+                  </a>
+                );
+              })}
               <a
                 href={`https://wa.me/${whatsappNumber}`}
                 target="_blank"
@@ -135,13 +146,21 @@ export function Footer() {
             <h4 className="text-[10px] tracking-[0.2em] uppercase font-medium mb-4">Company</h4>
             <div className="space-y-2.5">
               {companyLinks.map(l => (
-                <button
+                <a
                   key={l.label}
-                  onClick={() => l.action ? l.action() : setView('content', { slug: l.slug! })}
+                  href={l.slug ? `/page/${l.slug}` : '/auth'}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (l.action) {
+                      l.action();
+                    } else {
+                      setView('content', { slug: l.slug! });
+                    }
+                  }}
                   className="block text-xs text-muted-foreground hover:text-foreground transition-colors"
                 >
                   {l.label}
-                </button>
+                </a>
               ))}
             </div>
           </div>

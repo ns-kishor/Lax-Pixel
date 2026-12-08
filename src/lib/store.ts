@@ -65,6 +65,13 @@ export interface Product {
   sizes?: string;
   aiGenerated: boolean;
   aiTags: string;
+  productCode?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  canonicalUrl?: string | null;
+  imageAlt?: string | null;
+  seoManualOverride?: boolean;
+  seoStatus?: string | null;
   specs?: ProductSpec[];
   createdAt: string;
   category?: { id: string; name: string; slug: string };
@@ -151,9 +158,12 @@ export interface Category {
   id: string;
   name: string;
   slug: string;
-  description?: string;
-  image?: string;
-  icon?: string;
+  description?: string | null;
+  image?: string | null;
+  icon?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  seoIntro?: string | null;
   _count?: { products: number };
 }
 
@@ -349,7 +359,7 @@ export const useStore = create<AppState>((set, get) => ({
   setProducts: (products) => set({ products: Array.isArray(products) ? products : [] }),
   setCategories: (categories) => set({ categories: Array.isArray(categories) ? categories : [] }),
   selectProduct: (product) => {
-    pushNavigation('product', { id: product.id });
+    pushNavigation('product', { id: product.id, slug: product.slug });
     set({ selectedProduct: product, view: 'product' });
   },
 
