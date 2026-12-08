@@ -67,6 +67,9 @@ export const metadata: Metadata = {
     description: "Exclusive curated luxury ecommerce. Timeless elegance, authentic collections, and seamless shopping experience across Bangladesh.",
     images: ["/White mood.png"],
   },
+  verification: {
+    google: "mVSmSEgJxAmCpZixZRzOtgirKecczy3JNA5Q3rnPCmg",
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
