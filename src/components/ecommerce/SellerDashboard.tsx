@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { SellerAnalytics } from './SellerAnalytics';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -15,7 +16,7 @@ import {
   AlertCircle, ShieldCheck, Eye, EyeOff, Loader2, Save, Settings, Check, CreditCard,
   MessageCircle, ExternalLink, HelpCircle, FileCheck, CheckCheck, Filter,
   Share2, Ticket, Power, PowerOff, Trash2, Pencil, Copy, X,
-  Award, KeyRound, ChevronLeft, Shield, Sparkles
+  Award, KeyRound, ChevronLeft, Shield, Sparkles, BarChart3, ShoppingBag
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Image from 'next/image';
@@ -54,6 +55,7 @@ export function SellerDashboard() {
   const [verification, setVerification] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [addProductOpen, setAddProductOpen] = useState(false);
+  const [activeSellerTab, setActiveSellerTab] = useState<'products' | 'orders' | 'proofs' | 'coupons' | 'analytics' | 'profile'>('products');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [submittingVerification, setSubmittingVerification] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -2361,34 +2363,64 @@ export function SellerDashboard() {
           </motion.div>
         )}
 
-        {/* ─── Main Tabs ────────────────────────────────────────────────────── */}
-        <Tabs defaultValue="products">
-          <TabsList className="bg-secondary h-11 p-1 rounded-xl">
-            <TabsTrigger value="products" className="text-xs tracking-wider h-9 data-[state=active]:bg-foreground data-[state=active]:text-background rounded-lg">
-              My Products ({sellerProducts.length})
-            </TabsTrigger>
-            <TabsTrigger value="orders" className="text-xs tracking-wider h-9 data-[state=active]:bg-foreground data-[state=active]:text-background rounded-lg">
-              Customer Orders ({sellerOrders.length})
-            </TabsTrigger>
-            <TabsTrigger value="proofs" className="text-xs tracking-wider h-9 data-[state=active]:bg-foreground data-[state=active]:text-background rounded-lg flex items-center gap-1.5">
-              Payment Proofs
-              {pendingProofsCount > 0 && (
-                <span className="w-5 h-5 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
-                  {pendingProofsCount}
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="coupons" className="text-xs tracking-wider h-9 data-[state=active]:bg-foreground data-[state=active]:text-background rounded-lg flex items-center gap-1.5">
-              <Ticket className="w-3.5 h-3.5" />
-              Store Coupons ({sellerCoupons.length})
-            </TabsTrigger>
-            <TabsTrigger value="profile" className="text-xs tracking-wider h-9 data-[state=active]:bg-foreground data-[state=active]:text-background rounded-lg">
-              Store Profile & Payments
-            </TabsTrigger>
-          </TabsList>
+        {/* ─── Main Sidebar + Content Layout ──────────────────────────────── */}
+        <div className="flex flex-col lg:flex-row gap-6 items-start">
+          {/* Left Vertical Sidebar */}
+          <aside className="w-full lg:w-64 shrink-0 bg-card border border-border rounded-2xl p-3 lg:sticky lg:top-24">
+            <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground px-3 py-2 font-medium">
+              Seller Menu
+            </p>
+            <nav className="flex flex-col gap-1" aria-label="Seller Dashboard Navigation">
+              {[
+                { key: 'products' as const, label: 'My Products', icon: Package, count: sellerProducts.length },
+                { key: 'orders' as const, label: 'Customer Orders', icon: ShoppingBag, count: sellerOrders.length },
+                { key: 'proofs' as const, label: 'Payment Proofs', icon: FileCheck, badge: pendingProofsCount },
+                { key: 'coupons' as const, label: 'Store Coupons', icon: Ticket, count: sellerCoupons.length },
+                { key: 'analytics' as const, label: 'Analytics', icon: BarChart3 },
+                { key: 'profile' as const, label: 'Store Profile & Payments', icon: Settings },
+              ].map((item) => {
+                const isActive = activeSellerTab === item.key;
+                const IconComp = item.icon;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setActiveSellerTab(item.key)}
+                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-all text-left ${
+                      isActive
+                        ? 'bg-foreground text-background shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/70'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <IconComp className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {typeof item.badge === 'number' && item.badge > 0 ? (
+                      <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold shrink-0">
+                        {item.badge}
+                      </span>
+                    ) : typeof item.count === 'number' ? (
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full shrink-0 ${
+                          isActive ? 'bg-background/20 text-background' : 'bg-secondary text-muted-foreground'
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+
+          {/* Right Main Content */}
+          <div className="flex-1 min-w-0 w-full">
+            <Tabs value={activeSellerTab} onValueChange={(v) => setActiveSellerTab(v as any)}>
 
           {/* Tab 1: Products Content */}
-          <TabsContent value="products" className="mt-6">
+          <TabsContent value="products" className="mt-0">
             {sellerProducts.length === 0 ? (
               <div className="text-center py-16 border border-dashed border-border rounded-2xl">
                 <Package className="w-10 h-10 mx-auto text-muted-foreground mb-3 opacity-50" />
@@ -3170,7 +3202,18 @@ export function SellerDashboard() {
               </form>
             </div>
           </TabsContent>
-        </Tabs>
+          {/* Tab 5: Analytics Content */}
+          <TabsContent value="analytics" className="mt-0">
+            <SellerAnalytics
+              stats={stats}
+              products={sellerProducts}
+              orders={sellerOrders}
+              paymentProofs={sellerPaymentProofs}
+            />
+          </TabsContent>
+            </Tabs>
+          </div>
+        </div>
 
         {/* ─── Order Detail Modal for Seller ───────────────────────────────── */}
         <Dialog open={Boolean(selectedSellerOrder)} onOpenChange={() => setSelectedSellerOrder(null)}>
