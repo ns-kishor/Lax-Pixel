@@ -21,6 +21,7 @@ import { motion } from 'framer-motion';
 import Image from 'next/image';
 import type { Product } from '@/lib/store';
 import { getSubcategoriesForCategory } from '@/lib/categories';
+import { SELLER_PLANS, type SellerPlanKey } from '@/lib/seller-plans';
 
 export interface SellerPaymentConfigItem {
   name: string;
@@ -48,7 +49,7 @@ const DEFAULT_METHODS: SellerPaymentConfigItem[] = [
 export function SellerDashboard() {
   const { user, sellerStats, sellerProducts, sellerOrders, setSellerData, categories, setView, selectProduct, showToast, sellerProfile } = useStore();
   const [approved, setApproved] = useState<boolean>(() => {
-    return Boolean(sellerProfile?.approved || user?.role === 'SELLER');
+    return Boolean(sellerProfile?.approved);
   });
   const [verification, setVerification] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -375,7 +376,11 @@ export function SellerDashboard() {
     description: '',
   });
 
-  const [verificationFee, setVerificationFee] = useState<number>(500);
+  const [verificationPlans, setVerificationPlans] = useState(
+    SELLER_PLANS.map((p) => ({ ...p, price: p.defaultPrice }))
+  );
+  const [selectedPlan, setSelectedPlan] = useState<SellerPlanKey>('NORMAL');
+  const [verificationFee, setVerificationFee] = useState<number>(635);
   const [digitalPaymentMethods, setDigitalPaymentMethods] = useState<any[]>([]);
   const [sellerPaymentMethods, setSellerPaymentMethods] = useState<SellerPaymentConfigItem[]>(DEFAULT_METHODS);
   const [sellerProfileData, setSellerProfileData] = useState<any>(null);
@@ -595,10 +600,14 @@ export function SellerDashboard() {
         if (data.profile) {
           useStore.getState().setSellerProfile(data.profile);
         }
-        const isUserSellerApproved = Boolean(data.approved || user?.role === 'SELLER' || data.profile?.approved);
+        const isUserSellerApproved = Boolean(data.approved || data.profile?.approved);
         setApproved(isUserSellerApproved);
         setVerification(data.verification || null);
-        if (data.feeAmount !== undefined) {
+        if (Array.isArray(data.plans) && data.plans.length > 0) {
+          setVerificationPlans(data.plans);
+          const matchedPlan = data.plans.find((p: any) => p.key === selectedPlan) || data.plans[0];
+          if (matchedPlan) setVerificationFee(matchedPlan.price);
+        } else if (data.feeAmount !== undefined) {
           setVerificationFee(data.feeAmount);
         }
         if (data.paymentMethods && Array.isArray(data.paymentMethods)) {
@@ -815,7 +824,7 @@ export function SellerDashboard() {
   useEffect(() => {
     loadSellerData();
     loadSellerCoupons();
-    if (user?.role === 'SELLER' || sellerProfile?.approved) {
+    if (sellerProfile?.approved) {
       fetchLicenseData();
     }
   }, [user?.id]);
@@ -1001,6 +1010,7 @@ export function SellerDashboard() {
         headers: { ...authHeaders(useStore.getState), 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...verificationForm,
+          planType: selectedPlan,
           couponCode: appliedVerificationCoupon?.code || undefined,
           paymentMethodsData: sellerPaymentMethods,
         }),
@@ -1665,13 +1675,77 @@ export function SellerDashboard() {
                       {renderPaymentMethodsManager()}
                     </div>
 
-                    {/* 4. Verification & Approval Fee Payment Section */}
-                    <div className="p-5 rounded-xl bg-background border border-border space-y-4">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border">
+                    {/* 4. Choose Verification Plan & Pay Approval Fee */}
+                    <div className="p-5 rounded-xl bg-background border border-border space-y-5">
+                      <div className="pb-2 border-b border-border">
+                        <h3 className="text-sm font-medium text-foreground">4. Choose Seller Verification Plan</h3>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          Select a verification plan with your preferred active validity period before submitting payment.
+                        </p>
+                      </div>
+
+                      <div className="grid sm:grid-cols-3 gap-3.5">
+                        {verificationPlans.map((plan) => {
+                          const isSelected = selectedPlan === plan.key;
+                          return (
+                            <button
+                              key={plan.key}
+                              type="button"
+                              onClick={() => {
+                                setSelectedPlan(plan.key);
+                                setVerificationFee(plan.price);
+                                setAppliedVerificationCoupon(null);
+                              }}
+                              className={`p-4 rounded-xl border-2 text-left transition-all flex flex-col justify-between relative ${
+                                isSelected
+                                  ? 'border-primary bg-primary/5 shadow-sm'
+                                  : 'border-border bg-secondary/30 hover:border-muted-foreground/40'
+                              }`}
+                            >
+                              {plan.badge && (
+                                <span className="absolute top-0 right-0 bg-primary text-primary-foreground text-[9px] font-bold px-2.5 py-0.5 rounded-bl-lg uppercase tracking-wider">
+                                  {plan.badge}
+                                </span>
+                              )}
+                              <div>
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                  <span className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                                    {plan.name}
+                                  </span>
+                                </div>
+                                <div className="flex items-baseline gap-1.5 mb-2">
+                                  <span className="text-2xl font-bold text-primary">৳ {plan.price}</span>
+                                  <span className="text-[11px] font-medium text-muted-foreground">
+                                    / {plan.durationLabel}
+                                  </span>
+                                </div>
+                                <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background border border-border text-[10px] font-medium text-foreground mb-3">
+                                  <Clock className="w-3 h-3 text-primary" /> Validity: {plan.durationLabel}
+                                </div>
+                                <ul className="space-y-1.5 text-[11px] text-muted-foreground">
+                                  {plan.features.map((feat, fIdx) => (
+                                    <li key={fIdx} className="flex items-start gap-1.5">
+                                      <Check className="w-3.5 h-3.5 text-green-500 shrink-0 mt-0.5" />
+                                      <span>{feat}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                              <div className="mt-4 pt-2.5 border-t border-border/60 flex items-center justify-between text-[11px] font-semibold">
+                                <span className={isSelected ? 'text-primary' : 'text-muted-foreground'}>
+                                  {isSelected ? '✓ Selected Plan' : 'Select Plan'}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-border">
                         <div>
-                          <h3 className="text-sm font-medium text-foreground">4. Platform Verification & Approval Fee</h3>
+                          <h4 className="text-sm font-medium text-foreground">5. Platform Verification & Approval Fee Payment</h4>
                           <p className="text-[11px] text-muted-foreground mt-0.5">
-                            Please pay the verification fee and enter the Transaction ID and your sender number below.
+                            Pay the selected plan fee and enter the Transaction ID and sender phone number below.
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1684,7 +1758,7 @@ export function SellerDashboard() {
                             </div>
                           ) : (
                             <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 font-semibold text-sm self-start sm:self-auto shrink-0">
-                              Fee: ৳ {verificationFee}
+                              Payable Fee: ৳ {verificationFee}
                             </div>
                           )}
                         </div>

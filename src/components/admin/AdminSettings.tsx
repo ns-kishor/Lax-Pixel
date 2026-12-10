@@ -13,7 +13,9 @@ import { useStore } from '@/lib/store';
 
 const SETTINGS_KEYS = [
   { key: 'shipping_fee', label: 'Shipping Fee (BDT)', type: 'text' as const },
-  { key: 'seller_verification_fee', label: 'Seller Verification Fee (BDT)', type: 'text' as const },
+  { key: 'seller_plan_normal_price', label: 'Seller Normal Plan Price — 6 Months (BDT)', type: 'text' as const },
+  { key: 'seller_plan_standard_price', label: 'Seller Standard Plan Price — 12 Months (BDT)', type: 'text' as const },
+  { key: 'seller_plan_business_price', label: 'Seller Business Plan Price — 24 Months (BDT)', type: 'text' as const },
   { key: 'footer_description', label: 'Footer Description', type: 'textarea' as const },
   { key: 'footer_copyright', label: 'Footer Copyright', type: 'text' as const },
   { key: 'social_facebook', label: 'Facebook URL', type: 'text' as const },
@@ -27,6 +29,8 @@ export function AdminSettings() {
   const { adminUser, setAdminUser, showToast } = useStore();
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
+  const [emailConfirmPassword, setEmailConfirmPassword] = useState('');
+  const [changingEmail, setChangingEmail] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -86,6 +90,47 @@ export function AdminSettings() {
       showToast('Network error', 'error');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleChangeEmail = async () => {
+    const clean = adminEmail.trim().toLowerCase();
+    if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      showToast('Please enter a valid email address', 'error');
+      return;
+    }
+    if (!emailConfirmPassword) {
+      showToast('Current password is required to change login email', 'error');
+      return;
+    }
+    setChangingEmail(true);
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'PUT',
+        headers: adminHeaders(),
+        body: JSON.stringify({
+          action: 'change-email',
+          newEmail: clean,
+          currentPassword: emailConfirmPassword,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data.token) {
+          localStorage.setItem('admin-token', data.token);
+        }
+        if (data.admin) {
+          setAdminUser(data.admin);
+        }
+        setEmailConfirmPassword('');
+        showToast('Admin login email updated successfully');
+      } else {
+        showToast(data.error || 'Failed to update login email', 'error');
+      }
+    } catch {
+      showToast('Network error', 'error');
+    } finally {
+      setChangingEmail(false);
     }
   };
 
@@ -158,15 +203,34 @@ export function AdminSettings() {
             <p className="text-[10px] text-muted-foreground">Name is read-only</p>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-[10px] tracking-wider uppercase text-muted-foreground">Email</Label>
+            <Label className="text-[10px] tracking-wider uppercase text-muted-foreground">Login Email / Admin ID</Label>
             <Input
+              type="email"
               value={adminEmail}
               onChange={e => setAdminEmail(e.target.value)}
+              placeholder="admin@laxpixel.com"
               className="h-9 bg-secondary border-border text-sm"
-              disabled
             />
-            <p className="text-[10px] text-muted-foreground">Email is read-only</p>
           </div>
+          <div className="space-y-1.5">
+            <Label className="text-[10px] tracking-wider uppercase text-muted-foreground">Current Password (to confirm email change)</Label>
+            <Input
+              type="password"
+              value={emailConfirmPassword}
+              onChange={e => setEmailConfirmPassword(e.target.value)}
+              placeholder="Enter current password"
+              className="h-9 bg-secondary border-border text-sm"
+            />
+          </div>
+          <Button
+            onClick={handleChangeEmail}
+            disabled={changingEmail}
+            variant="outline"
+            className="text-xs tracking-wider h-9 gap-1.5 w-fit"
+          >
+            {changingEmail ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            {changingEmail ? 'Updating…' : 'Update Login Email'}
+          </Button>
         </div>
 
         <Separator className="my-6" />

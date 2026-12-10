@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
       }),
     ]);
 
-    const isApproved = Boolean(profile?.approved || userRec?.role === 'SELLER' || verification?.status === 'APPROVED');
+    const isApproved = Boolean(profile?.approved || verification?.status === 'APPROVED');
 
     // Filter digital payment methods (no Cash on Delivery)
     const digitalMethods = allPaymentMethods.filter(
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
       db.sellerVerification.findUnique({ where: { userId: auth.userId }, select: { status: true } }),
     ]);
 
-    const isApproved = Boolean(profile?.approved || userRec?.role === 'SELLER' || verification?.status === 'APPROVED');
+    const isApproved = Boolean(profile?.approved || verification?.status === 'APPROVED');
     if (!isApproved) {
       return NextResponse.json(
         { error: 'You must be an admin-approved verified seller to request a business license.' },

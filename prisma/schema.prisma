@@ -50,8 +50,10 @@ model SellerProfile {
   address              String?
   city                 String?
   country              String   @default("Bangladesh")
-  approved             Boolean  @default(false)
-  rating               Float    @default(0)
+  approved             Boolean   @default(false)
+  planType             String?
+  planExpiresAt        DateTime?
+  rating               Float     @default(0)
   totalSales           Int      @default(0)
   paymentMethodsConfig String?
   sellerCode           String?  @unique
@@ -333,6 +335,8 @@ model SellerVerification {
   website            String?
   description        String?
   feeAmount          Float?    @default(0)
+  planType           String?   @default("NORMAL")
+  planDurationMonths Int?      @default(6)
   couponCode         String?
   couponDiscount     Float?    @default(0)
   paymentMethod      String?

@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/user-auth';
+import { resolveSellerPlans } from '@/lib/seller-plans';
 
 export async function GET(req: NextRequest) {
   try {
@@ -8,7 +9,7 @@ export async function GET(req: NextRequest) {
     const sellerId = auth?.userId;
     if (!sellerId) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
 
-    const [userRec, profile, verification, products, feeSetting, allPaymentMethods] = await Promise.all([
+    const [userRec, profile, verification, products, planSettingsRows, allPaymentMethods] = await Promise.all([
       db.user.findUnique({ where: { id: sellerId }, select: { id: true, name: true, email: true, role: true } }),
       db.sellerProfile.findUnique({ where: { userId: sellerId } }),
       db.sellerVerification.findUnique({
@@ -17,7 +18,8 @@ export async function GET(req: NextRequest) {
           id: true, businessName: true, businessType: true, businessAddress: true,
           businessCity: true, businessCountry: true, nidNumber: true, phone: true,
           whatsapp: true, email: true, website: true, description: true, status: true,
-          rejectReason: true, feeAmount: true, paymentMethod: true, transactionId: true,
+          rejectReason: true, feeAmount: true, planType: true, planDurationMonths: true,
+          paymentMethod: true, transactionId: true,
           senderNumber: true, paymentMethodsData: true, createdAt: true, reviewedAt: true,
         },
       }),
@@ -26,12 +28,28 @@ export async function GET(req: NextRequest) {
         include: { category: true, specs: { orderBy: { sortOrder: 'asc' } } },
         orderBy: { createdAt: 'desc' },
       }),
-      db.siteSetting.findUnique({ where: { key: 'seller_verification_fee' } }),
+      db.siteSetting.findMany({
+        where: {
+          key: {
+            in: [
+              'seller_verification_fee',
+              'seller_plan_normal_price',
+              'seller_plan_standard_price',
+              'seller_plan_business_price',
+            ],
+          },
+        },
+      }),
       db.paymentMethod.findMany({
         where: { active: true },
         orderBy: { sortOrder: 'asc' },
       }),
     ]);
+
+    const settingsMap: Record<string, string> = {};
+    for (const row of planSettingsRows) settingsMap[row.key] = row.value;
+    const plans = resolveSellerPlans(settingsMap);
+    const defaultFee = plans[0]?.price ?? 635;
 
     // Digital methods only (for fee payment)
     const paymentMethods = allPaymentMethods.filter(
@@ -124,11 +142,10 @@ export async function GET(req: NextRequest) {
       ? (totalSales > 0 ? Math.min(100, Math.round((totalSales / (productCount * 12 + totalSales)) * 1000) / 10) : 0)
       : 0;
 
-    // A seller is approved if their profile is approved, verification is APPROVED, or user role is SELLER
+    // A seller is approved ONLY if their sellerProfile is approved or verification is APPROVED
     const isApproved = Boolean(
       profile?.approved ||
-      verification?.status === 'APPROVED' ||
-      userRec?.role === 'SELLER'
+      verification?.status === 'APPROVED'
     );
 
     let activeProfile = profile;
@@ -156,7 +173,8 @@ export async function GET(req: NextRequest) {
       profile: activeProfile,
       verification,
       approved: isApproved,
-      feeAmount: feeSetting?.value ? parseFloat(feeSetting.value) || 500 : 500,
+      feeAmount: defaultFee,
+      plans,
       paymentMethods,
       allPaymentMethods,
       stats: {

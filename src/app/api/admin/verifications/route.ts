@@ -49,12 +49,18 @@ export async function PUT(req: NextRequest) {
       },
     });
 
-    // If approved, also update sellerProfile.approved with all details
+    // If approved, also update sellerProfile.approved with all details and plan validity
     if (action === 'APPROVE') {
+      const durationMonths = verification.planDurationMonths || 6;
+      const planExpiresAt = new Date();
+      planExpiresAt.setMonth(planExpiresAt.getMonth() + durationMonths);
+
       await db.sellerProfile.upsert({
         where: { userId: verification.userId },
         update: {
           approved: true,
+          planType: verification.planType || 'NORMAL',
+          planExpiresAt,
           companyName: verification.businessName,
           phone: verification.phone || undefined,
           whatsapp: verification.whatsapp || undefined,
@@ -79,6 +85,8 @@ export async function PUT(req: NextRequest) {
           description: verification.description || '',
           paymentMethodsConfig: verification.paymentMethodsData || null,
           approved: true,
+          planType: verification.planType || 'NORMAL',
+          planExpiresAt,
         },
       });
       await db.user.update({

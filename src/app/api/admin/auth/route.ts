@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { tryAdminLogin, verifyAdminToken, verifyAdminPassword, hashPassword, sessions } from '@/lib/admin-auth';
+import { tryAdminLogin, verifyAdminToken, verifyAdminPassword, hashPassword, generateAdminToken, sessions } from '@/lib/admin-auth';
 import { adminAuthLimiter, getClientIp } from '@/lib/rate-limit';
 
 export { sessions };
@@ -98,6 +98,63 @@ export async function PUT(req: NextRequest) {
       const newHash = hashPassword(newPassword);
       await db.admin.update({ where: { id: adminRecord.id }, data: { password: newHash } });
       return NextResponse.json({ success: true, message: 'Password changed successfully.' });
+    }
+
+    // Change login email / ID (with current password verification)
+    if (body.action === 'change-email') {
+      const callerAdmin = verifyAdminToken(req.headers.get('x-admin-token'));
+      if (!callerAdmin) {
+        return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+      }
+
+      const newEmail = String(body.newEmail || '').trim().toLowerCase();
+      const currentPassword = String(body.currentPassword || '');
+
+      if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+        return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
+      }
+      if (!currentPassword) {
+        return NextResponse.json({ error: 'Current password is required to change login email.' }, { status: 400 });
+      }
+
+      const adminRecord = await db.admin.findUnique({ where: { id: callerAdmin.adminId } });
+      if (!adminRecord) {
+        return NextResponse.json({ error: 'Admin account not found.' }, { status: 404 });
+      }
+
+      if (!verifyAdminPassword(currentPassword, adminRecord.password)) {
+        return NextResponse.json({ error: 'Current password is incorrect.' }, { status: 401 });
+      }
+
+      const existing = await db.admin.findFirst({
+        where: { email: newEmail, NOT: { id: adminRecord.id } },
+      });
+      if (existing) {
+        return NextResponse.json({ error: 'This email is already used by another admin.' }, { status: 409 });
+      }
+
+      const updatedAdmin = await db.admin.update({
+        where: { id: adminRecord.id },
+        data: { email: newEmail },
+      });
+
+      const oldToken = req.headers.get('x-admin-token');
+      if (oldToken) sessions.delete(oldToken);
+
+      const newToken = generateAdminToken({ id: updatedAdmin.id, email: updatedAdmin.email });
+      sessions.set(newToken, { adminId: updatedAdmin.id, email: updatedAdmin.email, createdAt: Date.now() });
+
+      return NextResponse.json({
+        success: true,
+        message: 'Login email updated successfully.',
+        token: newToken,
+        admin: {
+          id: updatedAdmin.id,
+          email: updatedAdmin.email,
+          name: updatedAdmin.name,
+          role: updatedAdmin.role,
+        },
+      });
     }
 
     // Default / reset: only allowed during initial bootstrap if no admin exists, or by authenticated super admin

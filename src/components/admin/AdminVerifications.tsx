@@ -24,6 +24,8 @@ interface Verification {
   website: string | null;
   description: string | null;
   feeAmount: number | null;
+  planType?: string | null;
+  planDurationMonths?: number | null;
   paymentMethod: string | null;
   transactionId: string | null;
   senderNumber: string | null;
@@ -126,9 +128,14 @@ export function AdminVerifications() {
                       <span className="text-sm font-medium">{v.user.name.charAt(0).toUpperCase()}</span>
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-medium">{v.businessName}</p>
                         <Badge variant="outline" className={cn('text-[9px]', cfg.color)}>{cfg.label}</Badge>
+                        {v.planType && (
+                          <Badge variant="outline" className="text-[9px] bg-primary/10 text-primary border-primary/30">
+                            {v.planType} ({v.planDurationMonths || 6}M) · ৳{v.feeAmount ?? 0}
+                          </Badge>
+                        )}
                       </div>
                       <p className="text-xs text-muted-foreground">{v.user.name} ({v.user.email})</p>
                       <p className="text-[10px] text-muted-foreground mt-0.5">{v.businessType.split('_').join(' ')} - {v.businessCity}, {v.businessCountry}</p>

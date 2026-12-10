@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/user-auth';
+import { resolveSellerPlans } from '@/lib/seller-plans';
 
 // GET — fetch current seller's verification status, fee amount, and available payment methods
 export async function GET(req: NextRequest) {
@@ -24,10 +25,21 @@ export async function GET(req: NextRequest) {
       where: { userId },
     });
 
-    const feeSetting = await db.siteSetting.findUnique({
-      where: { key: 'seller_verification_fee' },
+    const planSettingsRows = await db.siteSetting.findMany({
+      where: {
+        key: {
+          in: [
+            'seller_plan_normal_price',
+            'seller_plan_standard_price',
+            'seller_plan_business_price',
+          ],
+        },
+      },
     });
-    const feeAmount = feeSetting?.value ? parseFloat(feeSetting.value) || 500 : 500;
+    const settingsMap: Record<string, string> = {};
+    for (const row of planSettingsRows) settingsMap[row.key] = row.value;
+    const plans = resolveSellerPlans(settingsMap);
+    const feeAmount = plans[0]?.price ?? 635;
 
     // All available platform payment methods
     const allPaymentMethods = await db.paymentMethod.findMany({
@@ -45,6 +57,7 @@ export async function GET(req: NextRequest) {
       profile: sellerProfile,
       approved: sellerProfile?.approved ?? false,
       feeAmount,
+      plans,
       paymentMethods: digitalPaymentMethods,
       allPaymentMethods,
     });
@@ -78,6 +91,7 @@ export async function POST(req: NextRequest) {
       senderNumber,
       paymentMethodsData,
       couponCode: inputCouponCode,
+      planType: inputPlanType,
     } = body;
 
     if (!businessName || !businessType || !businessAddress || !businessCity || !businessCountry || !nidNumber || !phone) {
@@ -115,10 +129,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Your verification is already pending review' }, { status: 400 });
     }
 
-    const feeSetting = await db.siteSetting.findUnique({
-      where: { key: 'seller_verification_fee' },
+    const planSettingsRows = await db.siteSetting.findMany({
+      where: {
+        key: {
+          in: [
+            'seller_plan_normal_price',
+            'seller_plan_standard_price',
+            'seller_plan_business_price',
+          ],
+        },
+      },
     });
-    const currentFee = feeSetting?.value ? parseFloat(feeSetting.value) || 500 : 500;
+    const settingsMap: Record<string, string> = {};
+    for (const row of planSettingsRows) settingsMap[row.key] = row.value;
+    const plans = resolveSellerPlans(settingsMap);
+    const requestedPlanKey = String(inputPlanType || 'NORMAL').toUpperCase();
+    const chosenPlan = plans.find((p) => p.key === requestedPlanKey) || plans[0];
+    const currentFee = chosenPlan.price;
 
     // Validate seller verification coupon if provided
     let appliedCouponCode: string | null = null;
@@ -164,6 +191,8 @@ export async function POST(req: NextRequest) {
         website: website || null,
         description: description || null,
         feeAmount: finalFee,
+        planType: chosenPlan.key,
+        planDurationMonths: chosenPlan.durationMonths,
         couponCode: appliedCouponCode,
         couponDiscount,
         paymentMethod: String(paymentMethod).trim(),
@@ -189,6 +218,8 @@ export async function POST(req: NextRequest) {
         website: website || null,
         description: description || null,
         feeAmount: finalFee,
+        planType: chosenPlan.key,
+        planDurationMonths: chosenPlan.durationMonths,
         couponCode: appliedCouponCode,
         couponDiscount,
         paymentMethod: String(paymentMethod).trim(),
